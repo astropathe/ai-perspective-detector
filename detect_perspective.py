@@ -17,32 +17,38 @@ def calculer_intersection(line1, line2):
     return int(px), int(py)
 
 
-def analyser_perspective_v3(image_path):
+def analyser_perspective_visuelle(image_path):
     img = cv2.imread(image_path)
     if img is None:
-        print("Erreur de chargement.")
+        print(f"Erreur : Impossible de charger l'image {image_path}")
         return
 
     output_img = img.copy()
     h, w, _ = img.shape
 
+    # 1. Prétraitement
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     blur = cv2.GaussianBlur(gray, (5, 5), 0)
-    edges = cv2.Canny(blur, 60, 180)  # Filtre un peu plus restrictif
+    edges = cv2.Canny(blur, 50, 150)
 
+    # 2. Détection des lignes
     lines = cv2.HoughLinesP(
-        edges, 1, np.pi / 180, threshold=130, minLineLength=120, maxLineGap=8
+        edges, 1, np.pi / 180, threshold=120, minLineLength=100, maxLineGap=10
     )
 
     valid_lines = []
     if lines is not None:
         for line in lines:
             x1, y1, x2, y2 = line[0]
-            if abs(y2 - y1) < 10:  # Ignorer les lignes trop horizontales
+            # Ignorer l'horizon pur pour ne garder que la perspective
+            if abs(y2 - y1) < 8:  
                 continue
             valid_lines.append((x1, y1, x2, y2))
+            
+            # DESSIN : Tracer les lignes détectées en BLEU
             cv2.line(output_img, (x1, y1), (x2, y2), (255, 0, 0), 2)
 
+    # 3. Calcul des intersections
     intersections = []
     nb_lignes = len(valid_lines)
 
@@ -53,67 +59,60 @@ def analyser_perspective_v3(image_path):
                 px, py = pt
                 if -w < px < w * 2 and -h < py < h * 2:
                     intersections.append((px, py))
+                    # DESSIN : Tracer les intersections en JAUNE (pour l'effet visuel)
+                    if 0 <= px < w and 0 <= py < h: # Seulement si c'est dans l'écran
+                        cv2.circle(output_img, (px, py), 2, (0, 255, 255), -1)
 
-    total_intersections = len(intersections)
-
-    # Cas limites : Pas assez de données pour juger
-    if total_intersections < 30:
-        verdict = "INDETERMINE (Pas assez de structures géométriques)"
-        print(f"\n--- ANALYSE DE {image_path} ---")
-        print(f"Intersections insuffisantes ({total_intersections}).")
-        return
-
-    # Grille spatiale
+    # 4. Stratégie d'Analyse (Concentration vs Bruit)
     taille_case = 50
     cases = {}
     for px, py in intersections:
         case_id = (px // taille_case, py // taille_case)
         cases[case_id] = cases.get(case_id, 0) + 1
 
-    # --- LOGIQUE STATISTIQUE NORMALISÉE ---
-    # On trie les cases par leur nombre d'intersections décroissant
-    valeurs_cases = sorted(cases.values(), reverse=True)
+    total_intersections = len(intersections)
+    nb_cases_occupees = len(cases)
 
-    # On prend la case la plus forte (Top 1) et on calcule sa domination
-    # par rapport à la moyenne des autres cases occupées.
-    top1_case = valeurs_cases[0]
-    moyenne_autres = (
-        np.mean(valeurs_cases[1:]) if len(valeurs_cases) > 1 else 1
-    )
+    # Calculs statistiques
+    max_case = max(cases.values()) if cases else 0
+    score_concentration = max_case / total_intersections if total_intersections > 0 else 0
+    score_bruit = nb_cases_occupees / total_intersections if total_intersections > 0 else 1
 
-    # Le ratio de domination : combien de fois le point de fuite principal
-    # est plus dense que le "bruit" moyen du reste de l'image.
-    ratio_domination = top1_case / moyenne_autres if moyenne_autres > 0 else 0
+    # Ratio de cohérence (La logique qui a bien marché pour tes images)
+    if score_bruit > 0:
+        ratio_coherence = score_concentration / score_bruit
+    else:
+        ratio_coherence = 0
 
-    # Règle empirique stable : une vraie perspective implique un point de fuite
-    # qui domine nettement le reste de l'anarchie de l'image.
-    est_ia = ratio_domination < 12.0
+    # Décision
+    est_ia = ratio_coherence < 2.20
 
-    # --- AFFICHAGE ---
-    verdict = "VERDICT : IA DETECTEE" if est_ia else "VERDICT : REELLE"
+    # 5. Affichage du Verdict sur l'image
+    verdict = f"VERDICT: IA DETECTEE" if est_ia else f"VERDICT: PHOTO REELLE"
     couleur_texte = (0, 0, 255) if est_ia else (0, 255, 0)
 
-    cv2.rectangle(output_img, (10, 10), (450, 60), (0, 0, 0), -1)
+    cv2.rectangle(output_img, (10, 10), (480, 60), (0, 0, 0), -1)
     cv2.putText(
-        output_img,
-        f"{verdict} ({ratio_domination:.1f})",
-        (20, 45),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.6,
-        couleur_texte,
-        2,
+        output_img, 
+        f"{verdict} (Ratio: {ratio_coherence:.2f})", 
+        (20, 45), 
+        cv2.FONT_HERSHEY_SIMPLEX, 
+        0.6, 
+        couleur_texte, 
+        2
     )
 
+    # 6. Affichage Console & Fenêtre
     print(f"\n--- ANALYSE DE {image_path} ---")
-    print(f"Intersections totales  : {total_intersections}")
-    print(f"Cases actives          : {len(valeurs_cases)}")
-    print(f"Top 1 Case / Moyenne   : {top1_case} / {moyenne_autres:.1f}")
-    print(f"Ratio de Domination    : {ratio_domination:.2f} (Seuil Réelle >= 12.0)")
+    print(f"Ratio : {ratio_coherence:.2f}")
     print(verdict)
+
+    # L'affichage qui te manquait !
+    cv2.imshow("Analyse Visuelle Perspective", output_img)
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":
-    # Teste tes trois nouvelles images à la suite
-    analyser_perspective_v3("ai2.jpg")
-    analyser_perspective_v3("reel2.jpg")
-    analyser_perspective_v3("reel3.jpg")
+    # Teste avec ton image (n'oublie pas de la lancer avec QT_QPA_PLATFORM=xcb)
+    analyser_perspective_visuelle("ai2.jpg")
