@@ -12,6 +12,13 @@ Les générateurs d'images actuels ont du mal à respecter la cohérence physiqu
 4. **Analyse de densité (Binning) :** Analyse spatiale par grille (cases de 50x50px) pour mesurer la concentration des points de fuite face au bruit géométrique.
 5. **Verdict :** Calcul d'un *Ratio de Cohérence* dynamique.
 
+**Image AI :**
+<img width="1913" height="1078" alt="testai" src="https://github.com/user-attachments/assets/850a61fe-b5b4-44c0-8611-7b80f250db91" />
+
+**Image Réelle :**
+<img width="1545" height="1073" alt="testreel" src="https://github.com/user-attachments/assets/ba543472-42ac-46b0-82a6-42b508066026" />
+
+
 ## Stack Technique
 
 * **OS de développement :** Parrot OS / Linux
